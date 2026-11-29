@@ -54,7 +54,8 @@
 
 - [ ] Record verified baseline artifact and dataset provenance.
 - [x] Add normalized deduplication and direct-fit leakage tests.
-- [ ] Add calibration tests and threshold selection improvements.
+- [x] Add optional false-positive-constrained calibration and leakage tests.
+- [ ] Evaluate a newly trained model against frozen held-out data.
 - [ ] Implement and evaluate improvements with measured results.
 - [ ] Preserve original weights and commit.
 

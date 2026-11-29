@@ -2,6 +2,8 @@
 
 These instructions produce a new **local** artifact. The reviewed inference artifact is available through `kjnlae model download`; these instructions reproduce new weights locally. Use Python 3.12 or 3.13, four CPU cores, ample free disk and preferably 16–32 GiB RAM. The first cloud run used 660 TRAIN rows; the experimental follow-up used 924. Install CPU PyTorch and dependencies exactly as in the [README](../README.md). Do not train on held-out or regression cases or tune against them.
 
+For a new evaluation protocol, `calibrate_threshold(truth, scores, max_false_positive_rate=...)` can constrain false positives **on the calibration split only**. It raises an error if no threshold in `[0, 1]` meets the supplied budget. The default historical evaluation still selects the calibration F1 optimum; adding a budget to an experiment does not change the published model or its threshold. A small calibration set gives a coarse, uncertain estimate of false-positive rate. Freeze the selection rule before evaluating on held-out data; `validate_evaluation_splits` also rejects family and normalized-text overlap between calibration and held-out rows supplied directly.
+
 1. Acquire the pinned Apache-2.0 base model explicitly:
 
 ```bash

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any, cast
 
 from kjnlae.classifiers.artifacts import BASE_REVISION, verify_artifact
 from kjnlae.classifiers.local import window_ranges
+from kjnlae.training.dataset import _normalized
 
 
 def classification_metrics(
@@ -37,22 +39,38 @@ def classification_metrics(
     }
 
 
-def calibrate_threshold(truth: Sequence[int], scores: Sequence[float]) -> float:
+def calibrate_threshold(
+    truth: Sequence[int], scores: Sequence[float], *, max_false_positive_rate: float | None = None
+) -> float:
     if len(truth) != len(scores) or not truth or set(truth) != {0, 1}:
         raise ValueError("CALIBRATION requires both classes and aligned scores")
     if any(not 0 <= score <= 1 for score in scores):
         raise ValueError("Scores must lie in [0, 1]")
-    candidates = sorted(set(scores) | {0.5})
+    if max_false_positive_rate is not None and not 0 <= max_false_positive_rate <= 1:
+        raise ValueError("False-positive budget must lie in [0, 1]")
+    candidates = set(scores) | {0.5}
+    if max(scores) < 1:
+        candidates.add(math.nextafter(max(scores), math.inf))
+    options = [
+        (threshold, classification_metrics(truth, [int(s >= threshold) for s in scores]))
+        for threshold in sorted(candidates)
+    ]
+    eligible = [
+        (threshold, metrics)
+        for threshold, metrics in options
+        if max_false_positive_rate is None
+        or metrics["false_positive_rate"] <= max_false_positive_rate
+    ]
+    if not eligible:
+        raise ValueError("No threshold meets the calibration false-positive budget")
     return max(
-        candidates,
-        key=lambda threshold: (
-            classification_metrics(truth, [int(s >= threshold) for s in scores])["f1"],
-            -classification_metrics(truth, [int(s >= threshold) for s in scores])[
-                "false_positive_rate"
-            ],
-            -abs(threshold - 0.5),
+        eligible,
+        key=lambda choice: (
+            choice[1]["f1"],
+            -choice[1]["false_positive_rate"],
+            -abs(choice[0] - 0.5),
         ),
-    )
+    )[0]
 
 
 def validate_evaluation_splits(
@@ -66,6 +84,18 @@ def validate_evaluation_splits(
         partitions.append(rows)
     if {r["id"] for r in partitions[0]} & {r["id"] for r in partitions[1]}:
         raise ValueError("Calibration/test leakage")
+    if any(
+        not isinstance(row.get("text"), str) or not row.get("family_id")
+        for group in partitions
+        for row in group
+    ):
+        raise ValueError("Evaluation rows require text and family provenance")
+    if {r["family_id"] for r in partitions[0]} & {r["family_id"] for r in partitions[1]}:
+        raise ValueError("Calibration/test family leakage")
+    if {_normalized(r["text"]) for r in partitions[0]} & {
+        _normalized(r["text"]) for r in partitions[1]
+    }:
+        raise ValueError("Calibration/test normalized text leakage")
     return partitions[0], partitions[1]
 
 
