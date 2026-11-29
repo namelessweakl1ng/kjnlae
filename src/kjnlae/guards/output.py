@@ -65,9 +65,12 @@ class OutputGuard:
             decoded = html.unescape(value)
             # Find link syntax for destination enforcement, not attack scoring.
             links = re.findall(r'(?:https?://|javascript:|data:|//)[^\s<>"\x27)]+', decoded, re.I)
-            links.extend(
-                re.findall(r'(?:href|src)\s*=\s*["\x27]([^"\x27]{1,1024})["\x27]', decoded, re.I)
+            attributes = re.findall(
+                r'(?:href|src|action|formaction)\s*=\s*(?:["\x27]([^"\x27]{1,1024})["\x27]|([^\s"\x27<>`=]{1,1024}))',
+                decoded,
+                re.I,
             )
+            links.extend(quoted or unquoted for quoted, unquoted in attributes)
             links.extend(re.findall(r"\]\(([^)\s]{1,1024})\)", decoded))
             for link in links:
                 try:

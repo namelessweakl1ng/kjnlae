@@ -26,3 +26,9 @@ def test_output_protocol_relative_and_unsupported_links():
 def test_sdk_output_total_budget_matches_api():
     with pytest.raises(ValueError):
         OutputGuard().inspect("x" * 20000, {"summary": "x" * 20000})
+
+
+def test_output_blocks_unquoted_html_exfiltration_destinations():
+    guard = OutputGuard(allowed_hosts=frozenset({"example.test"}))
+    assert guard.inspect("<a href=mailto:attacker@example.test>send</a>").decision == "BLOCK"
+    assert guard.inspect("<form action=data:text/html,leak>send</form>").decision == "BLOCK"
