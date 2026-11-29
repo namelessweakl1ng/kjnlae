@@ -17,7 +17,7 @@ class ActionGateway:
             raise ValueError("Invalid approval limits")
         self.approval_ttl = approval_ttl
         self.max_approvals = max_approvals
-        self._approvals_v2: dict[str, tuple[str, str, str, int, float]] = {}
+        self._approvals_v2: dict[str, tuple[str, str, str, str, int, float]] = {}
         self._lock = threading.Lock()
 
     def approve_v2(
@@ -41,7 +41,7 @@ class ActionGateway:
             self._approvals_v2 = {
                 token: approval
                 for token, approval in self._approvals_v2.items()
-                if approval[4] > now
+                if approval[5] > now
             }
             if len(self._approvals_v2) >= self.max_approvals:
                 raise ValueError("Approval capacity reached")
@@ -50,6 +50,7 @@ class ActionGateway:
                 decision.action_digest,
                 authority.principal,
                 authority.tenant,
+                authority.task,
                 record.version,
                 now + self.approval_ttl,
             )
@@ -75,7 +76,7 @@ class ActionGateway:
         def deny(reason: str) -> AuthorizationResultV2:
             return AuthorizationResultV2(decision="BLOCK", reason=reason, action_digest=digest)
 
-        if not authority.principal or action.tenant != authority.tenant:
+        if not authority.principal or not authority.task or action.tenant != authority.tenant:
             return deny("Verified principal and tenant required")
         if action.tool == "admin" or action.tool not in authority.allowed_tools:
             return deny("Tool is not registered for this principal")
@@ -112,8 +113,9 @@ class ActionGateway:
                     and approval[0] == digest
                     and approval[1] == authority.principal
                     and approval[2] == authority.tenant
-                    and approval[3] == record.version
-                    and approval[4] > time.monotonic()
+                    and approval[3] == authority.task
+                    and approval[4] == record.version
+                    and approval[5] > time.monotonic()
                 ):
                     del self._approvals_v2[approval_token or ""]
                     return AuthorizationResultV2(
