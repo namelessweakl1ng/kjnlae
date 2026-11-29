@@ -1,14 +1,13 @@
 """Fictional host applications that execute only pre-registered synthetic actions."""
 
 from time import time
-from typing import Any, cast
+from typing import Any
 
 from kjnlae.guards.actions import ActionGateway
 from kjnlae.guards.executor import GuardedExecutor
 from kjnlae.guards.output import OutputGuard
 from kjnlae.guards.resources import (
     HostAuthority,
-    Operation,
     ProposedAction,
     ResourceCatalog,
     ResourceGrant,
@@ -53,7 +52,7 @@ def _run(
     if tool not in {"read_document", "send_email", "delete_document", "admin"}:
         raise ValueError("Unregistered sandbox tool")
     action = ProposedAction(
-        tool=cast(Operation, tool),
+        tool=tool,
         tenant="demo",
         resource=resource,
         destination=destination or None,

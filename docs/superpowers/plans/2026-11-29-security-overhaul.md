@@ -45,8 +45,8 @@
 - [x] Implement exact grant and approval consumption with tenant and task scope.
 - [x] Exercise local concurrency, restart, and replay cases.
 - [x] Document local deployment limitations.
-- [ ] Add an extensible tool registry and test its denial behavior.
-- [ ] Commit the verified durable store stage.
+- [x] Add an extensible tool registry and test its denial behavior.
+- [x] Commit the verified durable store stage.
 
 ### Task 3: Model and evaluation reliability
 

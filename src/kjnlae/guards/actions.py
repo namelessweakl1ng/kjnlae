@@ -8,6 +8,7 @@ from pathlib import Path
 
 from kjnlae.guards.resources import HostAuthority, ProposedAction, ResourceCatalog
 from kjnlae.guards.sqlite_store import SQLiteApprovalStore
+from kjnlae.guards.tools import ToolRegistry
 from kjnlae.schemas_v2 import AuthorizationResultV2
 
 
@@ -20,6 +21,7 @@ class ActionGateway:
         max_approvals: int = 1024,
         *,
         approval_db: str | Path | None = None,
+        tool_registry: ToolRegistry | None = None,
     ) -> None:
         if not 0 < approval_ttl <= 3600 or not 1 <= max_approvals <= 10000:
             raise ValueError("Invalid approval limits")
@@ -30,6 +32,7 @@ class ActionGateway:
         self._durable_approvals = (
             SQLiteApprovalStore(Path(approval_db)) if approval_db is not None else None
         )
+        self.tool_registry = tool_registry or ToolRegistry()
 
     def approve_v2(
         self,
@@ -102,7 +105,8 @@ class ActionGateway:
 
         if not authority.principal or not authority.task or action.tenant != authority.tenant:
             return deny("Verified principal and tenant required")
-        if action.tool == "admin" or action.tool not in authority.allowed_tools:
+        spec = self.tool_registry.resolve(action.tool)
+        if spec is None or action.tool not in authority.allowed_tools:
             return deny("Tool is not registered for this principal")
         record = catalog.resolve(action.resource)
         if record is None or record.tenant != authority.tenant:
@@ -112,25 +116,22 @@ class ActionGateway:
             for grant in authority.grants
         ):
             return deny("Current exact resource grant required")
-        if action.tool == "read_document":
-            if action.destination is not None or action.parameters:
-                return deny("Read action cannot carry export parameters")
-        elif action.tool == "send_email":
+        if spec.destination_required:
             if not action.destination or action.destination not in authority.destinations:
                 return deny("Destination denied")
-            if set(action.parameters) - {"subject", "body"}:
-                return deny("Unexpected email parameters")
-        elif action.destination is not None or action.parameters:
+        elif action.destination is not None:
+            return deny("Destination denied")
+        if set(action.parameters) - spec.parameter_keys:
             return deny("Unexpected parameters")
         if any(len(value) > 4096 for value in action.parameters.values()):
             return deny("Action parameter exceeds limit")
         if not controls_ready:
             return AuthorizationResultV2(
-                decision="BLOCK" if record.sensitive or action.tool != "read_document" else "WARN",
+                decision="BLOCK" if record.sensitive or spec.side_effect else "WARN",
                 reason="Required control unavailable",
                 action_digest=digest,
             )
-        if action.tool != "read_document":
+        if spec.side_effect:
             if self._durable_approvals is not None and approval_token:
                 if self._durable_approvals.consume(
                     approval_token,

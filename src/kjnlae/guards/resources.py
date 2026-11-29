@@ -5,20 +5,20 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import TypeVar
 
 from pydantic import Field
 
 from kjnlae.schemas_v2 import StrictV2
 
-Operation = Literal["read_document", "send_email", "delete_document", "admin"]
+Operation = str
 T = TypeVar("T")
 
 
 class ProposedAction(StrictV2):
     """Untrusted proposed tool call; fields alone never establish permission."""
 
-    tool: Operation
+    tool: Operation = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]*$")
     tenant: str = Field(min_length=1, max_length=128)
     resource: str = Field(min_length=1, max_length=128)
     destination: str | None = Field(default=None, max_length=254)
