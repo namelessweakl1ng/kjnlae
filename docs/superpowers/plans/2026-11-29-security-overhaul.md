@@ -65,5 +65,5 @@
 
 - [ ] Add failing API and UI tests for new enforcement outcomes.
 - [ ] Implement minimal compatible responses and operational controls.
-- [ ] Run Python, frontend, packaging, and available model gates.
+- [x] Run Python, frontend, packaging, container smoke, and available model gates.
 - [ ] Review diff, document limitations, commit, and open a draft PR if incomplete.
