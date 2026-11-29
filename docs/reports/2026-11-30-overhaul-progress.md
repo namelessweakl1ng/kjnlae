@@ -32,3 +32,5 @@ The Python suite emitted one Starlette/httpx deprecation warning. The 11 skipped
 ## Remaining work
 
 The request's model improvement, controlled ablations, broad dataset acquisition, real-weight evaluation, distributed deployment design, production integration, and frontend/operational expansion remain incomplete. The SQLite store is a local reference; the default API still uses in-memory approval state. Do not merge this branch as a completed overhaul or claim production readiness. Once model-host access is enabled, download and verify the pinned artifact, run `kjnlae doctor`, execute real-weight tests, then establish a measured baseline before any retraining or threshold change.
+
+The manual `real-model.yml` workflow has been added with pinned actions and a pinned model download, verification, actual-weight tests, a benchmark, and an HTTP smoke check. Its YAML and action pins were checked locally, but the workflow has not been run: this environment still cannot download the model and GitHub API access is unavailable. A successful hosted run is required before treating that gate as verified.
