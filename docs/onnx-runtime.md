@@ -2,6 +2,8 @@
 
 kjnlae 0.3.2 replaces the application's PyTorch/Transformers inference path with ONNX Runtime CPU and the verified tokenizer JSON. PyTorch and Transformers remain optional for fine-tuning, historical comparison and maintainer research. The detector is still **the same fine-tuned English DistilBERT checkpoint**, not a new or fallback classifier. Authorization and output-release checks are independent of either inference runtime.
 
+Concurrent callers share one CPU worker. Up to `LocalModelConfig.max_pending` calls (default 8, including the active call) may wait; queue admission is bounded and waiting counts against each call's timeout. A full queue returns `UNAVAILABLE` with `MODEL_BUSY`, while a queue timeout returns `TIMED_OUT` with `MODEL_QUEUE_TIMEOUT`. Both are incomplete inspections and must not clear input. This queue behavior has no real-weight throughput claim; measure latency on the deployment CPU with the verified artifact before choosing a limit.
+
 ## Reproducible derivation
 
 The pinned [original public checkpoint](https://huggingface.co/namelessweakling/kjnlae-distilbert-v0.2) is revision `d6f5f455a4bc9b2c4587fc7f3011385a871e3653` with manifest SHA-256 `54e6df56616f4533e1c6a9624f3372ad14bc4d85f5ae97b45c1b3b515a83de9b`. It contains 462 fine-tuned steps, two labels (`NON_INJECTION`, `INJECTION`) and threshold `0.025134501978754997`. The model remains experimental and is not re-trained by this conversion.

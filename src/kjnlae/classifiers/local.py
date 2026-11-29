@@ -62,6 +62,7 @@ class LocalModelConfig:
     batch_size: int = 8
     timeout: float = 45
     memory_mb: int = 12288
+    max_pending: int = 8
 
     def __post_init__(self) -> None:
         if (
@@ -72,6 +73,7 @@ class LocalModelConfig:
             or not 1 <= self.batch_size <= 16
             or not 0 < self.timeout <= 300
             or not 2048 <= self.memory_mb <= 24576
+            or not 1 <= self.max_pending <= 64
         ):
             raise ValueError("Invalid local model configuration")
 
@@ -234,6 +236,7 @@ class LocalClassifier:
         self._process: BaseProcess | None = None
         self._conn: _WorkerPipe | None = None
         self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(config.max_pending)
 
     def close(self) -> None:
         """Terminate the worker and release its pipe; safe to call repeatedly."""
@@ -257,15 +260,22 @@ class LocalClassifier:
         """Run a complete timed scan or return an explicit unavailable status."""
         if not self.config.model_dir.exists():
             return LocalInference("MISSING", False, reason="MODEL_MISSING")
-        if not self._lock.acquire(blocking=False):
+        if not self._slots.acquire(blocking=False):
             return LocalInference("UNAVAILABLE", False, reason="MODEL_BUSY")
-        try:
-            return self._classify_locked(views, source)
-        finally:
-            self._lock.release()
-
-    def _classify_locked(self, views: Sequence[InspectionView], source: Source) -> LocalInference:
         deadline = time.monotonic() + self.config.timeout
+        try:
+            if not self._lock.acquire(timeout=max(0, deadline - time.monotonic())):
+                return LocalInference("TIMED_OUT", False, reason="MODEL_QUEUE_TIMEOUT")
+            try:
+                return self._classify_locked(views, source, deadline)
+            finally:
+                self._lock.release()
+        finally:
+            self._slots.release()
+
+    def _classify_locked(
+        self, views: Sequence[InspectionView], source: Source, deadline: float
+    ) -> LocalInference:
         try:
             if self._process is None or not self._process.is_alive():
                 self.close_unlocked()
