@@ -82,7 +82,7 @@ def create_chatbot_app(
     if not identities or any(len(key) < 32 for key in identities):
         raise ValueError("Host identities need 32+ character service credentials")
     app = FastAPI(title="kjnlae synthetic host chatbot")
-    app.add_middleware(LimitsMiddleware, rate=60)
+    app.add_middleware(LimitsMiddleware, rate=60, trusted_bearer_keys=tuple(identities))
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )

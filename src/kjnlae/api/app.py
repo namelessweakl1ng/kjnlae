@@ -123,7 +123,11 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    app.add_middleware(LimitsMiddleware, rate=cfg.rate_limit)
+    app.add_middleware(
+        LimitsMiddleware,
+        rate=cfg.rate_limit,
+        trusted_bearer_keys=(cfg.api_key,) if cfg.api_key else (),
+    )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(cfg.allowed_hosts))
 
     def authenticate(authorization: Annotated[str | None, Header()] = None) -> None:
