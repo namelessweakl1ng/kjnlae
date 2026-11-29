@@ -126,7 +126,7 @@ class Settings:
                     grant.version,
                     time.time() + grant.expires_in_seconds,
                     grant.destinations,
-                    grant.task,
+                    cfg.task,
                 )
             )
         return HostAuthority(

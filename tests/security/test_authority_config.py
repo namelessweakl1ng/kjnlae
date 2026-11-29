@@ -51,3 +51,24 @@ def test_host_authority_file_is_server_owned_and_denies_forgery(tmp_path):
             },
         )
         assert forged.json()["decision"] == "BLOCK"
+
+
+def test_file_grants_are_scoped_to_declared_task_by_default(tmp_path):
+    authority = tmp_path / "authority.json"
+    authority.write_text(
+        json.dumps(
+            {
+                "principal": "alice",
+                "tenant": "tenant-a",
+                "task": "read handbook",
+                "allowed_tools": ["read_document"],
+                "grants": [{"resource": "handbook", "operation": "read_document", "version": 1}],
+                "resources": [
+                    {"id": "handbook", "tenant": "tenant-a", "owner": "company", "version": 1}
+                ],
+            }
+        )
+    )
+    os.chmod(authority, 0o600)
+    host, _ = Settings(authority_v2_path=str(authority)).authority_v2()
+    assert host.grants[0].task == "read handbook"

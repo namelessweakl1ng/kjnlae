@@ -6,7 +6,7 @@ Action authorization checks, in order: host-authenticated principal and tenant; 
 
 For a local durable reference store, construct `ResourceCatalog.sqlite("/private/path/security.db", records)` and `ActionGateway(approval_db="/private/path/security.db")` with the same host-owned database path. The database must be a private regular file; new databases are created with mode 0600 on POSIX systems. On Windows, protect the path with host ACLs. SQLite transactions preserve resource versions and atomically consume approval token hashes across local processes. Keep the database on a persistent local filesystem and back it up with its host permissions. A callback's external side effects cannot be rolled back with SQLite; an uncertain callback result remains `UNKNOWN`. Applications using another database must implement equivalent transactions and resource checks. The default constructors remain in-memory for lightweight single-process use.
 
-For a single service identity, `KJNLAE_AUTHORITY_V2_FILE` may point to a bounded trusted JSON file. Production requires mode 0600. A zero-privilege example:
+For a single service identity, `KJNLAE_AUTHORITY_V2_FILE` may point to a bounded trusted JSON file. Production requires mode 0600. File grants are bound to the file's declared task by default; an explicit grant task must match it. A zero-privilege example:
 
 ```json
 {"principal":"service","tenant":"local","task":"analysis","allowed_tools":[],"grants":[],"destinations":[],"resources":[]}

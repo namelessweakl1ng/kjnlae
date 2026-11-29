@@ -17,6 +17,15 @@ KJNLAE_MODEL_DIR_HOST=./var/models/reviewed-v0.2-onnx
 KJNLAE_MODEL_HASH=6b69bd6a790119d4c53fe2df02447114eebcdadddec18d788bf1cf6825ecfa1c
 ```
 
-Then run `docker compose up --build -d` and check `curl http://127.0.0.1:8000/health/ready`. Compose mounts that artifact read-only, binds host port to loopback, runs as non-root UID 10001 with a read-only root filesystem, and drops capabilities. The image installs ONNX Runtime CPU and no PyTorch/CUDA stack or model weights. The installed model directory is private by default; grant UID 10001 read/traverse access to **that dedicated public-artifact copy** (for example with an ACL) before expecting container readiness. Do not change permissions on private training data or backups. No SQLite audit volume is needed; structured logs omit prompts.
+Then run `docker compose up --build -d` and check `curl http://127.0.0.1:8000/health/ready`. Compose mounts that artifact read-only, binds host port to loopback, runs as non-root UID 10001 with a read-only root filesystem, and drops capabilities. The image installs ONNX Runtime CPU and no PyTorch/CUDA stack or model weights. The installed model directory is private by default; grant UID 10001 read/traverse access to **that dedicated public-artifact copy** (for example with an ACL) before expecting container readiness. Do not change permissions on private training data or backups. The default Compose service does not use the optional SQLite security store; a host choosing that store must mount private persistent storage. Structured logs omit prompts.
 
-HTTP JSON bodies are capped at 512 KiB; scan text is separately limited to 32,768 Unicode codepoints. Derived views, windows, inference time, and peer rate are bounded. Protect reverse-proxy logs from prompt bodies and secrets. This project does not provide TLS termination, per-user sessions, or durable distributed approval storage; approvals are process-local, one-use, and lost on restart. Multiple sensitive-action workers require a reviewed shared approval transaction before deployment.
+If the build runs behind an HTTPS inspection proxy, pass its trusted CA to the Dockerfile's existing build secret, then start the built image:
+
+```bash
+docker build --secret id=build_ca,src="$NODE_EXTRA_CA_CERTS" -t kjnlae-gateway .
+docker compose up -d --no-build --wait
+```
+
+Use the actual trusted CA file path for your environment; `NODE_EXTRA_CA_CERTS` is one supported source. The build keeps npm and pip TLS verification enabled. This does not install a model. With no weights, the container smoke test expects `/health/ready` to return 503 and scans to remain incomplete.
+
+HTTP JSON bodies are capped at 512 KiB; scan text is separately limited to 32,768 Unicode codepoints. Derived views, windows, inference time, and peer rate are bounded. Protect reverse-proxy logs from prompt bodies and secrets. This project does not provide TLS termination or per-user sessions. The default approval store is process-local and loses pending approvals on restart. The optional SQLite reference store persists hashed approvals and consumes them atomically across local processes on one host; it is not a distributed database. Multiple sensitive-action hosts require a reviewed shared approval transaction before deployment.
