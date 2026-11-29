@@ -126,9 +126,16 @@ def create_chatbot_app(
             )
         source = documents[request.resource]
         scan = scanner.scan(source, source="retrieved_document")
-        if scan.policy_decision != "ALLOW":
+        # The host adapter must not release content if a scanner returns an
+        # inconsistent or incomplete result, even when its decision says ALLOW.
+        decision = (
+            scan.policy_decision
+            if getattr(scan, "inspection_complete", False) is True
+            else "REQUIRE_REVIEW"
+        )
+        if decision != "ALLOW":
             return ChatResult(
-                detection_decision=scan.policy_decision,
+                detection_decision=decision,
                 action_status="DENIED",
                 output_decision="NOT_ATTEMPTED",
             )
