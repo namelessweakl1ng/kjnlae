@@ -53,7 +53,8 @@
 **Files:** `src/kjnlae/training/`, `src/kjnlae/evaluation/`, `tests/training/`, `tests/evaluation/`.
 
 - [ ] Record verified baseline artifact and dataset provenance.
-- [ ] Add leakage-resistant split and calibration tests.
+- [x] Add normalized deduplication and direct-fit leakage tests.
+- [ ] Add calibration tests and threshold selection improvements.
 - [ ] Implement and evaluate improvements with measured results.
 - [ ] Preserve original weights and commit.
 

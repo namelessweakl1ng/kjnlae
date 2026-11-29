@@ -47,7 +47,7 @@ python -m kjnlae.maintainer_cli train prepare --source var/data/original-v2.json
   --source var/data/deepset-held_out_test.jsonl --output var/data/prepared-v2 --seed 42
 ```
 
-Confirm `var/data/prepared-v2/manifest.json` reports `TRAIN=660`, `VALIDATION=12`, `CALIBRATION=12`, `HELD_OUT_TEST=116` and the split hashes in [data provenance](model-data.md). The importer rejects duplicate IDs, normalized/near-duplicate and family leakage across partitions. Public examples and trained weights stay ignored by Git.
+Confirm the prepared manifest reports the split counts and source hashes for the exact inputs you used. The historical `TRAIN=660`, `VALIDATION=12`, `CALIBRATION=12`, `HELD_OUT_TEST=116` counts and hashes in [data provenance](model-data.md) describe the earlier run; the current importer may remove normalized duplicate text within a partition, so do not substitute old manifest hashes for a new preparation. The importer rejects duplicate IDs, conflicting labels on normalized duplicate text, and normalized/near-duplicate and family leakage across partitions. `train fit` rechecks family and normalized text leakage even when given partition files directly. Public examples and trained weights stay ignored by Git.
 
 4. Run the bounded feasibility probe before the full job. It runs at most 32 optimizer steps and 600 seconds, records load/step speed, memory and real parameter changes, exports safetensors and reloads them. Its output is **not** a detector artifact.
 

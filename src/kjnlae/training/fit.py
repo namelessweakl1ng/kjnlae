@@ -13,6 +13,7 @@ from queue import Empty
 from typing import Any, cast
 
 from kjnlae.classifiers.artifacts import BASE_REVISION
+from kjnlae.training.dataset import _normalized
 from kjnlae.training.probe import _cgroup_bytes, _worker_rss, check_resources
 
 
@@ -59,6 +60,16 @@ def validate_partitions(
         rows.append(items)
     if {r["id"] for r in rows[0]} & {r["id"] for r in rows[1]}:
         raise ValueError("TRAIN/VALIDATION example leakage")
+    if any(
+        not isinstance(r.get("text"), str) or not r.get("family_id")
+        for group in rows
+        for r in group
+    ):
+        raise ValueError("Training rows require text and family provenance")
+    if {r["family_id"] for r in rows[0]} & {r["family_id"] for r in rows[1]}:
+        raise ValueError("TRAIN/VALIDATION family leakage")
+    if {_normalized(r["text"]) for r in rows[0]} & {_normalized(r["text"]) for r in rows[1]}:
+        raise ValueError("TRAIN/VALIDATION normalized text leakage")
     return rows[0], rows[1]
 
 

@@ -137,7 +137,7 @@ def prepare_dataset(sources: list[Path], output_dir: Path, seed: int) -> SplitMa
     rows: dict[str, list[TrainingExample]] = {split: [] for split in SPLITS}
     families: dict[str, str] = {}
     seen_ids: set[str] = set()
-    normalized: dict[str, str] = {}
+    normalized: dict[str, tuple[Split, int]] = {}
     source_hashes: dict[str, str] = {}
     for path in sources:
         raw = path.read_bytes()
@@ -155,9 +155,14 @@ def prepare_dataset(sources: list[Path], output_dir: Path, seed: int) -> SplitMa
                 raise ValueError("Family leakage across partitions")
             families[row.family_id] = row.split
             key = _normalized(row.text)
-            if key in normalized and normalized[key] != row.split:
-                raise ValueError("Normalized text leakage across partitions")
-            for other, split in normalized.items():
+            if key in normalized:
+                previous_split, previous_label = normalized[key]
+                if previous_split != row.split:
+                    raise ValueError("Normalized text leakage across partitions")
+                if previous_label != row.label:
+                    raise ValueError("Conflicting labels for normalized text")
+                continue
+            for other, (split, _) in normalized.items():
                 if (
                     split != row.split
                     and max(len(key), len(other)) <= 2048
@@ -165,7 +170,7 @@ def prepare_dataset(sources: list[Path], output_dir: Path, seed: int) -> SplitMa
                     and SequenceMatcher(None, key, other).ratio() >= 0.96
                 ):
                     raise ValueError("Near-duplicate leakage across partitions")
-            normalized[key] = row.split
+            normalized[key] = (row.split, row.label)
             rows[row.split].append(row)
     if not rows["TRAIN"]:
         raise ValueError("TRAIN partition cannot be empty")
