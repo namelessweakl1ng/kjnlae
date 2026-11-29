@@ -4,6 +4,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, TypeVar
 
 from pydantic import Field
@@ -83,6 +84,15 @@ class ResourceCatalog:
     def __init__(self, records: tuple[ResourceRecord, ...] = ()) -> None:
         self._records = {record.id: record for record in records}
         self._lock = threading.RLock()
+
+    @classmethod
+    def sqlite(
+        cls, path: str | Path, records: tuple[ResourceRecord, ...] = ()
+    ) -> "ResourceCatalog":
+        """Open the durable SQLite reference catalog at a host-owned path."""
+        from kjnlae.guards.sqlite_store import SQLiteResourceCatalog
+
+        return SQLiteResourceCatalog(Path(path), records)
 
     def resolve(self, resource: str) -> ResourceRecord | None:
         """Return the current record for an exact resource identifier."""

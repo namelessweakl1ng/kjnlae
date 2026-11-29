@@ -41,10 +41,12 @@
 
 **Files:** `src/kjnlae/guards/`, `tests/security/`, `docs/`.
 
-- [ ] Specify store transactions and tool registry contracts in tests.
-- [ ] Implement exact grant and approval consumption with tenant and task scope.
-- [ ] Exercise concurrency, restart, denial, and replay cases.
-- [ ] Document deployment limitations and commit.
+- [x] Specify durable store transactions in tests.
+- [x] Implement exact grant and approval consumption with tenant and task scope.
+- [x] Exercise local concurrency, restart, and replay cases.
+- [x] Document local deployment limitations.
+- [ ] Add an extensible tool registry and test its denial behavior.
+- [ ] Commit the verified durable store stage.
 
 ### Task 3: Model and evaluation reliability
 

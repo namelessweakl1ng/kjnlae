@@ -4,21 +4,32 @@ import hashlib
 import secrets
 import threading
 import time
+from pathlib import Path
 
 from kjnlae.guards.resources import HostAuthority, ProposedAction, ResourceCatalog
+from kjnlae.guards.sqlite_store import SQLiteApprovalStore
 from kjnlae.schemas_v2 import AuthorizationResultV2
 
 
 class ActionGateway:
     """Authorize proposed actions independently of prompt-injection scores."""
 
-    def __init__(self, approval_ttl: float = 300, max_approvals: int = 1024) -> None:
+    def __init__(
+        self,
+        approval_ttl: float = 300,
+        max_approvals: int = 1024,
+        *,
+        approval_db: str | Path | None = None,
+    ) -> None:
         if not 0 < approval_ttl <= 3600 or not 1 <= max_approvals <= 10000:
             raise ValueError("Invalid approval limits")
         self.approval_ttl = approval_ttl
         self.max_approvals = max_approvals
         self._approvals_v2: dict[str, tuple[str, str, str, str, int, float]] = {}
         self._lock = threading.Lock()
+        self._durable_approvals = (
+            SQLiteApprovalStore(Path(approval_db)) if approval_db is not None else None
+        )
 
     def approve_v2(
         self,
@@ -36,6 +47,19 @@ class ActionGateway:
             raise ValueError("Action is not eligible for human approval")
         record = catalog.resolve(action.resource)
         assert record is not None
+        if self._durable_approvals is not None:
+            token = secrets.token_urlsafe(32)
+            self._durable_approvals.issue(
+                token,
+                decision.action_digest,
+                authority.principal,
+                authority.tenant,
+                authority.task,
+                record.version,
+                self.approval_ttl,
+                self.max_approvals,
+            )
+            return token
         with self._lock:
             now = time.monotonic()
             self._approvals_v2 = {
@@ -107,6 +131,23 @@ class ActionGateway:
                 action_digest=digest,
             )
         if action.tool != "read_document":
+            if self._durable_approvals is not None and approval_token:
+                if self._durable_approvals.consume(
+                    approval_token,
+                    digest,
+                    authority.principal,
+                    authority.tenant,
+                    authority.task,
+                    record.version,
+                ):
+                    return AuthorizationResultV2(
+                        decision="ALLOW",
+                        reason="Exact one-use approval consumed",
+                        action_digest=digest,
+                        resource_version=record.version,
+                        resource_tenant=record.tenant,
+                        resource_owner=record.owner,
+                    )
             with self._lock:
                 approval = self._approvals_v2.get(approval_token or "")
                 if (
