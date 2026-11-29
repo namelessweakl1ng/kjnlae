@@ -114,7 +114,7 @@ def create_chatbot_app(
             and record.tenant == authority.tenant
             and request.resource in documents
             and any(
-                grant.permits(action, authority.principal, record.version)
+                grant.permits(action, authority.principal, record.version, authority.task)
                 for grant in authority.grants
             )
         )

@@ -25,6 +25,7 @@ class V2GrantFile(StrictModel):
     version: int
     expires_in_seconds: int = 3600
     destinations: frozenset[str] = frozenset()
+    task: str | None = None
 
 
 class V2AuthorityFile(StrictModel):
@@ -113,6 +114,7 @@ class Settings:
                 record is None
                 or grant.version != record.version
                 or not 1 <= grant.expires_in_seconds <= 86400
+                or (grant.task is not None and grant.task != cfg.task)
             ):
                 raise ValueError("Invalid grant resource, version or expiry")
             grants.append(
@@ -124,6 +126,7 @@ class Settings:
                     grant.version,
                     time.time() + grant.expires_in_seconds,
                     grant.destinations,
+                    grant.task,
                 )
             )
         return HostAuthority(

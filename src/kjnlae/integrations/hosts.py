@@ -44,6 +44,7 @@ def _run(
                 ProposedAction(tool="read_document", tenant="demo", resource=resource),
                 authority.principal,
                 record.version,
+                authority.task,
             )
             for grant in authority.grants
         )

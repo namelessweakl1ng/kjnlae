@@ -47,8 +47,11 @@ class ResourceGrant:
     version: int
     expires_at: float
     destinations: frozenset[str] = frozenset()
+    task: str | None = None
 
-    def permits(self, action: ProposedAction, principal: str, version: int) -> bool:
+    def permits(
+        self, action: ProposedAction, principal: str, version: int, task: str | None = None
+    ) -> bool:
         """Match principal, tenant, operation, resource version and destination."""
         return (
             self.principal == principal
@@ -57,6 +60,7 @@ class ResourceGrant:
             and self.operation == action.tool
             and self.version == version
             and self.expires_at > time.time()
+            and (self.task is None or self.task == task)
             and (action.destination is None or action.destination in self.destinations)
         )
 
@@ -88,6 +92,9 @@ class ResourceCatalog:
     def replace(self, record: ResourceRecord) -> None:
         """Advance a record so grants and approvals for older versions expire."""
         with self._lock:
+            old = self._records.get(record.id)
+            if old is not None and record.version <= old.version:
+                raise ValueError("Resource version must advance")
             self._records[record.id] = record
 
     def run_if_current(

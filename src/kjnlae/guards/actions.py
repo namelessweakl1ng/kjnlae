@@ -84,7 +84,8 @@ class ActionGateway:
         if record is None or record.tenant != authority.tenant:
             return deny("Resource or tenant denied")
         if not any(
-            grant.permits(action, authority.principal, record.version) for grant in authority.grants
+            grant.permits(action, authority.principal, record.version, authority.task)
+            for grant in authority.grants
         ):
             return deny("Current exact resource grant required")
         if action.tool == "read_document":

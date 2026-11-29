@@ -127,7 +127,10 @@ class OutputGuard:
                 continue
             read_granted = any(
                 grant.permits(
-                    _read_action(authority.tenant, resource), authority.principal, record.version
+                    _read_action(authority.tenant, resource),
+                    authority.principal,
+                    record.version,
+                    authority.task,
                 )
                 for grant in authority.grants
             )
@@ -138,6 +141,7 @@ class OutputGuard:
                     _send_action(authority.tenant, resource, recipient),
                     authority.principal,
                     record.version,
+                    authority.task,
                 )
                 for grant in authority.grants
             ):
