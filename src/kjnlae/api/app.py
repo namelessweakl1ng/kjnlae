@@ -126,18 +126,18 @@ def create_app(
     app.add_middleware(
         LimitsMiddleware,
         rate=cfg.rate_limit,
-        trusted_bearer_keys=(cfg.api_key,) if cfg.api_key else (),
+        trusted_bearer_keys=cfg.effective_api_keys(),
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(cfg.allowed_hosts))
 
     def authenticate(authorization: Annotated[str | None, Header()] = None) -> None:
-        if cfg.api_key:
+        keys = cfg.effective_api_keys()
+        if keys:
             supplied = (authorization or "").removeprefix("Bearer ")
-            if (
-                not authorization
-                or not authorization.startswith("Bearer ")
-                or not hmac.compare_digest(supplied.encode(), cfg.api_key.encode())
-            ):
+            matches = False
+            for key in keys:
+                matches |= hmac.compare_digest(supplied.encode(), key.encode())
+            if not authorization or not authorization.startswith("Bearer ") or not matches:
                 raise HTTPException(401, "Authentication required")
 
     protected = [Depends(authenticate)]

@@ -4,7 +4,7 @@ import json
 import os
 import stat
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from kjnlae.guards.resources import (
@@ -45,7 +45,7 @@ class Settings:
     """Validated server settings; production requires a pinned model and key."""
 
     production: bool = False
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     rate_limit: int = 60
     cors_origins: tuple[str, ...] = ()
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1", "testserver")
@@ -53,11 +53,19 @@ class Settings:
     model_dir: str = ""
     model_hash: str = ""
     output_hosts: frozenset[str] = frozenset()
-    output_secrets: tuple[str, ...] = ()
+    output_secrets: tuple[str, ...] = field(default=(), repr=False)
+    api_keys: tuple[str, ...] = field(default=(), repr=False)
+
+    def effective_api_keys(self) -> tuple[str, ...]:
+        """Static keys for a single service identity during planned rotation."""
+        return ((self.api_key,) if self.api_key else ()) + self.api_keys
 
     def __post_init__(self) -> None:
-        if self.production and len(self.api_key) < 32:
-            raise ValueError("Production requires an API key with at least 32 characters")
+        keys = self.effective_api_keys()
+        if len(keys) > 8 or len(keys) != len(set(keys)) or any(not key for key in keys):
+            raise ValueError("Invalid API key rotation set")
+        if self.production and (not keys or any(len(key) < 32 for key in keys)):
+            raise ValueError("Production requires API keys with at least 32 characters")
         if self.production and "*" in self.cors_origins:
             raise ValueError("Wildcard production CORS forbidden")
         if self.production and (not self.model_dir or not self.model_hash):
@@ -68,6 +76,9 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         """Read deployment configuration once when constructing the API."""
+        rotating = json.loads(os.getenv("KJNLAE_API_KEYS_JSON", "[]"))
+        if not isinstance(rotating, list) or any(not isinstance(key, str) for key in rotating):
+            raise ValueError("KJNLAE_API_KEYS_JSON must be a JSON string array")
         return cls(
             production=os.getenv("KJNLAE_ENV") == "production",
             api_key=os.getenv("KJNLAE_API_KEY", ""),
@@ -81,13 +92,14 @@ class Settings:
             model_hash=os.getenv("KJNLAE_MODEL_HASH", ""),
             output_hosts=frozenset(filter(None, os.getenv("KJNLAE_OUTPUT_HOSTS", "").split(","))),
             output_secrets=tuple(json.loads(os.getenv("KJNLAE_OUTPUT_SECRETS_JSON", "[]"))),
+            api_keys=tuple(rotating),
         )
 
     def authority_v2(self) -> tuple[HostAuthority, ResourceCatalog]:
         """Load host authority from a bounded local file, with no HTTP input."""
         if not self.authority_v2_path:
             return HostAuthority(
-                "api-service" if self.api_key else "local-analysis",
+                "api-service" if self.effective_api_keys() else "local-analysis",
                 "local",
                 "analysis",
                 frozenset(),
