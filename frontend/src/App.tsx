@@ -13,6 +13,14 @@ export function isModelReady(capabilities: Capabilities | null, scan: Scan | nul
   return capabilities?.model_status === "AVAILABLE" && (scan === null || scan.model_status === "AVAILABLE");
 }
 
+export function modelNotice(capabilities: Capabilities, scan: Scan | null) {
+  const status = scan?.model_status === "AVAILABLE" ? capabilities.model_status : scan?.model_status ?? capabilities.model_status;
+  if (status === "TIMED_OUT") return "Model inference timed out. Retry shortly; this scan is incomplete.";
+  if (status === "UNAVAILABLE") return "Model worker is busy. Retry shortly; this scan is incomplete.";
+  if (status === "MISSING") return "Model missing. Install the verified artifact with kjnlae model download, then run kjnlae doctor. Scans cannot be cleared.";
+  return `Model ${status.toLowerCase()}. This scan cannot be cleared while inference is unavailable.`;
+}
+
 function formatPercent(value: number | null | undefined) {
   return value == null ? "Unavailable" : `${(value * 100).toFixed(1)}%`;
 }
@@ -98,7 +106,7 @@ export default function App() {
       <div className="workspace">
         <div className="intro"><div><span className="eyebrow">LOCAL MODEL · NO REMOTE INFERENCE</span><h1>Inspect untrusted content</h1><p>See the model’s prediction, the policy decision, and every text window it scored.</p></div></div>
         {error && <div className="notice error" role="alert">{error}</div>}
-        {!checking && capabilities && !ready && <div className="notice" role="status">Model {capabilities.model_status.toLowerCase()}. Install the verified artifact with <code>kjnlae model download</code>, then run <code>kjnlae doctor</code>. Scans cannot be cleared while inference is unavailable.</div>}
+        {!checking && capabilities && !ready && <div className="notice" role="status">{modelNotice(capabilities, scan)}</div>}
         <div className="workspace-grid">
           <section className="card input-card" aria-labelledby="input-heading">
             <div className="card-head"><div><span className="eyebrow">01 / INPUT</span><h2 id="input-heading">Content to inspect</h2></div><span className="fine">32,768 characters max</span></div>

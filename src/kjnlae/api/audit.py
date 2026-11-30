@@ -10,7 +10,13 @@ class AuditFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         """Serialize one sanitized event for structured application logs."""
         event = str(record.msg)
-        if event not in {"http_result", "scan_decision", "action_decision", "output_decision"}:
+        if event not in {
+            "http_result",
+            "scan_decision",
+            "action_decision",
+            "output_decision",
+            "output_inspection",
+        }:
             event = "security_event"
         fields = {
             name: getattr(record, name)
