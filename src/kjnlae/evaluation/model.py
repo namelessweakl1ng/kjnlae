@@ -11,6 +11,7 @@ from typing import Any, cast
 from kjnlae.classifiers.artifacts import BASE_REVISION, verify_artifact
 from kjnlae.classifiers.local import window_ranges
 from kjnlae.training.dataset import _normalized
+from kjnlae.training.fit import optimizer_steps
 
 
 def classification_metrics(
@@ -205,10 +206,11 @@ def evaluate_and_promote(fit_dir: Path, prepared_dir: Path) -> dict[str, Any]:
     manifest = {
         "artifact_version": "kjnlae-v0.2-local-1",
         "base_revision": BASE_REVISION,
-        "trained_steps": fit_report["best_epoch"]
-        * (
-            (fit_report["train_count"] + fit_report["config"]["batch_size"] - 1)
-            // fit_report["config"]["batch_size"]
+        "trained_steps": optimizer_steps(
+            fit_report["train_count"],
+            fit_report["config"]["batch_size"],
+            fit_report["config"].get("gradient_accumulation", 1),
+            fit_report["best_epoch"],
         ),
         "total_optimizer_steps": fit_report["steps"],
         "best_epoch": fit_report["best_epoch"],

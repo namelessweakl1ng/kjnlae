@@ -45,6 +45,7 @@ def test_training_limits_are_finite(tmp_path: Path) -> None:
 
 def test_optimizer_steps_count_partial_accumulation_groups() -> None:
     assert optimizer_steps(9, batch_size=2, accumulation=2, epochs=3) == 9
+    assert optimizer_steps(9, batch_size=2, accumulation=2, epochs=1) == 3
     with pytest.raises(ValueError):
         optimizer_steps(0, batch_size=2, accumulation=2, epochs=3)
 
