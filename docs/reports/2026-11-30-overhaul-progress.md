@@ -19,7 +19,7 @@ Additional work adds a host-owned custom tool registry, a local SQLite resource 
 
 | Check | Baseline | Current branch |
 | --- | --- | --- |
-| Python tests | 107 passed, 11 skipped | 138 passed, 11 skipped |
+| Python tests | 107 passed, 11 skipped | 140 passed, 11 skipped |
 | Dashboard tests | 7 passed | 8 passed |
 | Lint, formatting, mypy, dashboard build, wheel build | Passed | Passed |
 | Python and npm dependency audits | Python pip advisories before local pip upgrade; npm reported Vite advisory | No known vulnerabilities reported in installed sets |

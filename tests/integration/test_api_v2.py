@@ -70,6 +70,13 @@ def test_v2_rejects_mode_and_forged_authority(tmp_path):
         )
         assert (
             client.post(
+                "/v2/guard/output",
+                json={"text": "", "structured": {str(i): "" for i in range(33)}},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
                 "/v2/guard/action",
                 json={
                     "action": {"tool": "send_email", "tenant": "local", "resource": "r"},

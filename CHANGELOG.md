@@ -4,7 +4,7 @@
 
 - Bound one-use approvals and optional grants to trusted tasks, snapshot action parameters before execution, and require increasing resource versions.
 - Added a host-owned custom tool registry, tenant-scoped resource catalogs, a transactional migration for the local SQLite reference store, and hashed durable one-use approvals. The default API still uses in-memory state.
-- Bounded inference waiting, blocked incomplete synthetic-chatbot scans, checked unquoted HTML destinations, and clarified model timeout and overload messages.
+- Bounded inference waiting, blocked incomplete synthetic-chatbot scans, checked unquoted HTML destinations and known secrets split across output fields, and clarified model timeout and overload messages.
 - Added normalized dataset deduplication, direct fit/evaluation leakage checks, optional calibration false-positive budgets, and bounded CPU fit controls. Published model weights and threshold are unchanged; the new fit settings have not produced a verified candidate.
 - Added overlapping static API keys for rotation under a single service identity, pinned CI actions, upgraded the Vite lockfile and Docker pip, and added a manual real-model workflow.
 - Real-model verification and quality measurements remain blocked by this environment's model-host network policy. See [progress report](docs/reports/2026-11-30-overhaul-progress.md).

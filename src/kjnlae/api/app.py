@@ -36,11 +36,13 @@ class OutputRequestV2(StrictV2):
     """Bounded content-only output inspection request."""
 
     text: str = Field(max_length=32768)
-    structured: dict[str, str] | None = None
+    structured: dict[str, str] | None = Field(default=None, max_length=32)
 
     @model_validator(mode="after")
     def bounded_output(self) -> "OutputRequestV2":
         """Cap text and structured values together, before output inspection."""
+        if sum(len(key) for key in (self.structured or {})) > 4096:
+            raise ValueError("Structured output field names exceed supported limit")
         if len(self.text) + sum(len(value) for value in (self.structured or {}).values()) > 32768:
             raise ValueError("Combined output exceeds supported limit")
         return self

@@ -37,11 +37,18 @@ class OutputGuard:
 
     def inspect(self, text: str, structured: dict[str, str] | None = None) -> OutputInspection:
         """Check bounded output content; these patterns do not detect injection."""
+        if structured is not None and (
+            len(structured) > 32 or sum(len(key) for key in structured) > 4096
+        ):
+            raise ValueError("Output structured fields exceed inspection limit")
         if len(text) + sum(len(v) for v in (structured or {}).values()) > 32768:
             raise ValueError("Output exceeds inspection limit")
         values = [text, *(structured or {}).values()]
+        # Consumers may concatenate fields. Inspect their bounded concatenation
+        # for exact known values and encoded forms spanning field boundaries.
+        secret_values = values + ["".join(values)] if len(values) > 1 else values
         violations: list[str] = []
-        for value in values:
+        for value in secret_values:
             if not value:
                 continue
             # Tags and comments disappear in rendered text, potentially joining
