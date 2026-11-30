@@ -1,4 +1,5 @@
 import time
+from dataclasses import replace
 
 from kjnlae.guards.actions import ActionGateway
 from kjnlae.guards.executor import GuardedExecutor
@@ -105,3 +106,36 @@ def test_catalog_change_between_authorization_and_execution_denies() -> None:
     )
     assert result.status == "DENIED"
     assert calls == []
+
+
+def test_approval_cannot_cross_trusted_tasks() -> None:
+    action, catalog, authority = _case()
+    gateway = ActionGateway()
+    token = gateway.approve_v2(action, authority, catalog, reviewer="human-reviewer")
+    other_task = replace(authority, task="Send a different report")
+    calls = []
+    result = GuardedExecutor(gateway, catalog).execute(
+        action, other_task, lambda a: calls.append(a), approval_token=token
+    )
+    assert result.status == "DENIED"
+    assert calls == []
+
+
+def test_action_mutation_after_authorization_cannot_change_callback() -> None:
+    action, catalog, authority = _case()
+
+    class MutatingGateway(ActionGateway):
+        def authorize_v2(self, *args, **kwargs):
+            result = super().authorize_v2(*args, **kwargs)
+            if result.decision == "ALLOW":
+                action.parameters["body"] = "unapproved body"
+            return result
+
+    gateway = MutatingGateway()
+    token = gateway.approve_v2(action, authority, catalog, reviewer="human-reviewer")
+    sent = []
+    result = GuardedExecutor(gateway, catalog).execute(
+        action, authority, lambda a: sent.append(a.parameters["body"]), approval_token=token
+    )
+    assert result.status == "EXECUTED"
+    assert sent == ["summary"]

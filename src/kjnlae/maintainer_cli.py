@@ -43,6 +43,10 @@ def _parser() -> argparse.ArgumentParser:
     fit_cmd.add_argument("--validation", type=Path, required=True)
     fit_cmd.add_argument("--output", type=Path, required=True)
     fit_cmd.add_argument("--epochs", type=int, default=2)
+    fit_cmd.add_argument("--max-tokens", type=int, default=128)
+    fit_cmd.add_argument("--learning-rate", type=float, default=2e-5)
+    fit_cmd.add_argument("--gradient-accumulation", type=int, default=1)
+    fit_cmd.add_argument("--weight-decay", type=float, default=0.01)
     fit_cmd.add_argument("--deadline", type=int, default=300)
     evaluate = trains.add_parser("evaluate")
     evaluate.add_argument("--fit", type=Path, required=True)
@@ -72,6 +76,10 @@ def main(argv: list[str] | None = None) -> None:
                         args.validation,
                         args.output,
                         epochs=args.epochs,
+                        max_tokens=args.max_tokens,
+                        learning_rate=args.learning_rate,
+                        gradient_accumulation=args.gradient_accumulation,
+                        weight_decay=args.weight_decay,
                         deadline_s=args.deadline,
                     )
                 )

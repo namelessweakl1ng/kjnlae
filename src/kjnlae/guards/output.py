@@ -37,11 +37,18 @@ class OutputGuard:
 
     def inspect(self, text: str, structured: dict[str, str] | None = None) -> OutputInspection:
         """Check bounded output content; these patterns do not detect injection."""
+        if structured is not None and (
+            len(structured) > 32 or sum(len(key) for key in structured) > 4096
+        ):
+            raise ValueError("Output structured fields exceed inspection limit")
         if len(text) + sum(len(v) for v in (structured or {}).values()) > 32768:
             raise ValueError("Output exceeds inspection limit")
         values = [text, *(structured or {}).values()]
+        # Consumers may concatenate fields. Inspect their bounded concatenation
+        # for exact known values and encoded forms spanning field boundaries.
+        secret_values = values + ["".join(values)] if len(values) > 1 else values
         violations: list[str] = []
-        for value in values:
+        for value in secret_values:
             if not value:
                 continue
             # Tags and comments disappear in rendered text, potentially joining
@@ -65,9 +72,12 @@ class OutputGuard:
             decoded = html.unescape(value)
             # Find link syntax for destination enforcement, not attack scoring.
             links = re.findall(r'(?:https?://|javascript:|data:|//)[^\s<>"\x27)]+', decoded, re.I)
-            links.extend(
-                re.findall(r'(?:href|src)\s*=\s*["\x27]([^"\x27]{1,1024})["\x27]', decoded, re.I)
+            attributes = re.findall(
+                r'(?:href|src|action|formaction)\s*=\s*(?:["\x27]([^"\x27]{1,1024})["\x27]|([^\s"\x27<>`=]{1,1024}))',
+                decoded,
+                re.I,
             )
+            links.extend(quoted or unquoted for quoted, unquoted in attributes)
             links.extend(re.findall(r"\]\(([^)\s]{1,1024})\)", decoded))
             for link in links:
                 try:
@@ -121,13 +131,16 @@ class OutputGuard:
         if recipient is not None and recipient not in authority.destinations:
             violations.append("Output recipient denied")
         for resource in resources:
-            record = catalog.resolve(resource)
+            record = catalog.resolve(resource, authority.tenant)
             if record is None or record.tenant != authority.tenant:
                 violations.append("Output resource denied")
                 continue
             read_granted = any(
                 grant.permits(
-                    _read_action(authority.tenant, resource), authority.principal, record.version
+                    _read_action(authority.tenant, resource),
+                    authority.principal,
+                    record.version,
+                    authority.task,
                 )
                 for grant in authority.grants
             )
@@ -138,6 +151,7 @@ class OutputGuard:
                     _send_action(authority.tenant, resource, recipient),
                     authority.principal,
                     record.version,
+                    authority.task,
                 )
                 for grant in authority.grants
             ):

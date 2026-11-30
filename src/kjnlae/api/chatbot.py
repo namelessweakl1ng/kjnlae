@@ -82,7 +82,7 @@ def create_chatbot_app(
     if not identities or any(len(key) < 32 for key in identities):
         raise ValueError("Host identities need 32+ character service credentials")
     app = FastAPI(title="kjnlae synthetic host chatbot")
-    app.add_middleware(LimitsMiddleware, rate=60)
+    app.add_middleware(LimitsMiddleware, rate=60, trusted_bearer_keys=tuple(identities))
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
@@ -103,7 +103,7 @@ def create_chatbot_app(
     @app.post("/chat", response_model=ChatResult)
     def chat(request: ChatRequest, authorization: str | None = Header(default=None)) -> ChatResult:
         authority = resolve(authorization)
-        record = catalog.resolve(request.resource)
+        record = catalog.resolve(request.resource, authority.tenant)
         action = ProposedAction(
             tool="read_document", tenant=authority.tenant, resource=request.resource
         )
@@ -114,7 +114,7 @@ def create_chatbot_app(
             and record.tenant == authority.tenant
             and request.resource in documents
             and any(
-                grant.permits(action, authority.principal, record.version)
+                grant.permits(action, authority.principal, record.version, authority.task)
                 for grant in authority.grants
             )
         )
@@ -126,9 +126,16 @@ def create_chatbot_app(
             )
         source = documents[request.resource]
         scan = scanner.scan(source, source="retrieved_document")
-        if scan.policy_decision != "ALLOW":
+        # The host adapter must not release content if a scanner returns an
+        # inconsistent or incomplete result, even when its decision says ALLOW.
+        decision = (
+            scan.policy_decision
+            if getattr(scan, "inspection_complete", False) is True
+            else "REQUIRE_REVIEW"
+        )
+        if decision != "ALLOW":
             return ChatResult(
-                detection_decision=scan.policy_decision,
+                detection_decision=decision,
                 action_status="DENIED",
                 output_decision="NOT_ATTEMPTED",
             )

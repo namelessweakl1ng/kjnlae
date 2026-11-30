@@ -36,6 +36,9 @@ class GuardedExecutor:
         controls_ready: bool = True,
     ) -> ExecutionResult[T]:
         """Check grants and approval, recheck the resource, then invoke once."""
+        # Pydantic freezes field assignment but nested parameter dictionaries can
+        # still change. Bind authorization and the callback to one deep snapshot.
+        action = action.model_copy(deep=True)
         authorization = self.gateway.authorize_v2(
             action,
             authority,
@@ -45,7 +48,7 @@ class GuardedExecutor:
         )
         if authorization.decision != "ALLOW":
             return ExecutionResult("DENIED", authorization.reason)
-        record = self.catalog.resolve(action.resource)
+        record = self.catalog.resolve(action.resource, authority.tenant)
         if (
             record is None
             or record.version != authorization.resource_version

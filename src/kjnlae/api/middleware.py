@@ -1,6 +1,8 @@
 """Bounded body collection and per-peer token bucket, independent of body assertions."""
 
 import asyncio
+import hashlib
+import hmac
 import logging
 import time
 from collections import OrderedDict
@@ -19,15 +21,48 @@ MAX_REQUEST_BODY_BYTES = 512 * 1024
 class LimitsMiddleware:
     """Bound request bodies and rate before FastAPI parses user content."""
 
-    def __init__(self, app: ASGIApp, rate: int = 60, body_timeout: float = 10) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        rate: int = 60,
+        body_timeout: float = 10,
+        trusted_bearer_keys: tuple[str, ...] = (),
+    ) -> None:
         self.app, self.rate = app, rate
         self.body_timeout = body_timeout
+        self._trusted_keys = tuple(key.encode() for key in trusted_bearer_keys)
         self.peers: OrderedDict[str, tuple[float, float]] = OrderedDict()
+
+    def _bucket_key(self, scope: Scope) -> str:
+        for name, value in scope.get("headers", []):
+            if name.lower() != b"authorization" or not value.startswith(b"Bearer "):
+                continue
+            candidate = value[len(b"Bearer ") :]
+            if len(candidate) > 512:
+                break
+            for key in self._trusted_keys:
+                if hmac.compare_digest(candidate, key):
+                    return "key:" + hashlib.sha256(key).hexdigest()
+            break
+        return "peer:" + str((scope.get("client") or ("unknown", 0))[0])
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        if scope.get("path", "").startswith("/v2/") or scope.get("path") == "/chat":
+            peer = self._bucket_key(scope)
+            now = time.monotonic()
+            tokens, previous = self.peers.pop(peer, (float(self.rate), now))
+            tokens = min(self.rate, tokens + (now - previous) * self.rate / 60)
+            if len(self.peers) >= 1024:
+                self.peers.popitem(last=False)
+            self.peers[peer] = (max(0, tokens - 1), now)
+            if tokens < 1:
+                await JSONResponse(
+                    {"error": "rate_limit"}, status_code=429, headers={"Retry-After": "60"}
+                )(scope, receive, send)
+                return
         body = bytearray()
         if scope.get("method") in {"POST", "PUT", "PATCH"}:
             try:
@@ -49,19 +84,6 @@ class LimitsMiddleware:
                 await JSONResponse({"error": "request_timeout"}, status_code=408)(
                     scope, receive, send
                 )
-                return
-        if scope.get("path", "").startswith("/v2/") or scope.get("path") == "/chat":
-            peer = str((scope.get("client") or ("unknown", 0))[0])
-            now = time.monotonic()
-            tokens, previous = self.peers.pop(peer, (float(self.rate), now))
-            tokens = min(self.rate, tokens + (now - previous) * self.rate / 60)
-            if len(self.peers) >= 1024:
-                self.peers.popitem(last=False)
-            self.peers[peer] = (max(0, tokens - 1), now)
-            if tokens < 1:
-                await JSONResponse(
-                    {"error": "rate_limit"}, status_code=429, headers={"Retry-After": "60"}
-                )(scope, receive, send)
                 return
         delivered = False
 

@@ -2,6 +2,8 @@
 
 These instructions produce a new **local** artifact. The reviewed inference artifact is available through `kjnlae model download`; these instructions reproduce new weights locally. Use Python 3.12 or 3.13, four CPU cores, ample free disk and preferably 16–32 GiB RAM. The first cloud run used 660 TRAIN rows; the experimental follow-up used 924. Install CPU PyTorch and dependencies exactly as in the [README](../README.md). Do not train on held-out or regression cases or tune against them.
 
+For a new evaluation protocol, `calibrate_threshold(truth, scores, max_false_positive_rate=...)` can constrain false positives **on the calibration split only**. It raises an error if no threshold in `[0, 1]` meets the supplied budget. The default historical evaluation still selects the calibration F1 optimum; adding a budget to an experiment does not change the published model or its threshold. A small calibration set gives a coarse, uncertain estimate of false-positive rate. Freeze the selection rule before evaluating on held-out data; `validate_evaluation_splits` also rejects family and normalized-text overlap between calibration and held-out rows supplied directly.
+
 1. Acquire the pinned Apache-2.0 base model explicitly:
 
 ```bash
@@ -47,7 +49,7 @@ python -m kjnlae.maintainer_cli train prepare --source var/data/original-v2.json
   --source var/data/deepset-held_out_test.jsonl --output var/data/prepared-v2 --seed 42
 ```
 
-Confirm `var/data/prepared-v2/manifest.json` reports `TRAIN=660`, `VALIDATION=12`, `CALIBRATION=12`, `HELD_OUT_TEST=116` and the split hashes in [data provenance](model-data.md). The importer rejects duplicate IDs, normalized/near-duplicate and family leakage across partitions. Public examples and trained weights stay ignored by Git.
+Confirm the prepared manifest reports the split counts and source hashes for the exact inputs you used. The historical `TRAIN=660`, `VALIDATION=12`, `CALIBRATION=12`, `HELD_OUT_TEST=116` counts and hashes in [data provenance](model-data.md) describe the earlier run; the current importer may remove normalized duplicate text within a partition, so do not substitute old manifest hashes for a new preparation. The importer rejects duplicate IDs, conflicting labels on normalized duplicate text, and normalized/near-duplicate and family leakage across partitions. `train fit` rechecks family and normalized text leakage even when given partition files directly. Public examples and trained weights stay ignored by Git.
 
 4. Run the bounded feasibility probe before the full job. It runs at most 32 optimizer steps and 600 seconds, records load/step speed, memory and real parameter changes, exports safetensors and reloads them. Its output is **not** a detector artifact.
 
@@ -59,7 +61,7 @@ cat var/models/probe-v2/probe-report.json
 
 If resources or session time are insufficient, stop. Do not silently reduce training or substitute a mock. The measured reference is [v0.2 feasibility](reports/v0.2-feasibility.md).
 
-5. Fine-tune and evaluate only after a complete feasible probe. The fit process is bounded, uses batch 2, 128 tokens, AdamW at 2e-5, seed 42 and two epochs. It chooses the best checkpoint using VALIDATION only. Calibration chooses the threshold; the held-out test is evaluated afterward and compared with the seeded untrained-head control.
+5. Fine-tune and evaluate only after a complete feasible probe. The default fit uses batch 2, 128 tokens, AdamW at 2e-5, weight decay 0.01, one microbatch per update, seed 42 and two epochs. It chooses the best checkpoint using VALIDATION only. Calibration chooses the threshold; the held-out test is evaluated afterward and compared with the seeded untrained-head control.
 
 ```bash
 HF_HUB_OFFLINE=1 python -m kjnlae.maintainer_cli train fit --base var/models/base-distilbert \
@@ -72,6 +74,8 @@ HF_HUB_OFFLINE=1 python -m kjnlae.maintainer_cli train evaluate --fit var/models
 ```
 
 If `fit-report.json` says `INCOMPLETE`, its output is not promoted. A slower CPU may hit the 300-second default deadline; use a documented and measured increase up to the code's 600-second cap, or train later on a separately approved environment. Check free disk before retraining because each run stores checkpoints and an initial control. No GPU is needed for this release.
+
+Experimental fit controls are `--max-tokens` (64–512 in increments of 32), `--learning-rate`, `--gradient-accumulation` (1–8), and `--weight-decay` (0–0.1). Accumulation makes one optimizer update per group of microbatches, including the final partial group; the scheduler counts updates rather than microbatches. The 128-token default is the measured historical configuration. Longer sequences and accumulated runs have not yet been benchmarked or evaluated and must not replace published weights without the full evaluation gate.
 
 6. Compute the new manifest hash and verify the newly produced model. The hash below belongs only to the executed cloud run; a new run can differ. Back up the entire `best` directory, not just the weights.
 

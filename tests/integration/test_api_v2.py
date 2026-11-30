@@ -70,6 +70,13 @@ def test_v2_rejects_mode_and_forged_authority(tmp_path):
         )
         assert (
             client.post(
+                "/v2/guard/output",
+                json={"text": "", "structured": {str(i): "" for i in range(33)}},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
                 "/v2/guard/action",
                 json={
                     "action": {"tool": "send_email", "tenant": "local", "resource": "r"},
@@ -104,6 +111,48 @@ def test_v2_production_auth(tmp_path):
             client.get("/v2/lab", headers={"Authorization": "Bearer " + "x" * 32}).status_code
             == 404
         )
+
+
+def test_production_key_rotation_accepts_configured_keys_only(tmp_path):
+    settings = Settings(
+        production=True,
+        api_key="a" * 32,
+        api_keys=("b" * 32,),
+        model_dir=str(tmp_path / "missing"),
+        model_hash="a" * 64,
+    )
+    with TestClient(create_app(settings)) as client:
+        for token in ("a" * 32, "b" * 32):
+            response = client.post(
+                "/v2/scan", json={"text": "Hello"}, headers={"Authorization": f"Bearer {token}"}
+            )
+            assert response.status_code == 200
+        assert (
+            client.post(
+                "/v2/scan", json={"text": "Hello"}, headers={"Authorization": "Bearer " + "c" * 32}
+            ).status_code
+            == 401
+        )
+
+
+def test_production_rejects_short_rotating_key(tmp_path):
+    with pytest.raises(ValueError, match="API key"):
+        Settings(
+            production=True,
+            api_keys=("short",),
+            model_dir=str(tmp_path / "missing"),
+            model_hash="a" * 64,
+        )
+
+
+def test_rotation_keys_load_from_json_env_without_appearing_in_repr(monkeypatch):
+    monkeypatch.setenv("KJNLAE_API_KEYS_JSON", json.dumps(["rotating-key-secret"]))
+    settings = Settings.from_env()
+    assert settings.effective_api_keys() == ("rotating-key-secret",)
+    assert "rotating-key-secret" not in repr(settings)
+    monkeypatch.setenv("KJNLAE_API_KEYS_JSON", '"wrong shape"')
+    with pytest.raises(ValueError, match="JSON string array"):
+        Settings.from_env()
 
 
 def test_http_preview_cannot_consume_valid_host_approval(tmp_path):

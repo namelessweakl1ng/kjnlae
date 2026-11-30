@@ -15,7 +15,8 @@ COPY src/ ./src/
 COPY --from=frontend /build/dist ./frontend/dist/
 RUN --mount=type=secret,id=build_ca \
     if [ -f /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi; \
-    pip install '.[api]' \
+    python -m pip install --upgrade 'pip>=26.2,<27' \
+    && python -m pip install '.[api]' \
     && useradd --uid 10001 --create-home gateway
 USER gateway
 EXPOSE 8000

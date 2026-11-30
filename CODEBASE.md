@@ -450,7 +450,7 @@ class ResourceRecord:
 
 `ProposedAction` contains **intent**, not authorization. A model may ask to send an email; it does not get to choose the trusted identity that authorizes that send. A `ResourceRecord` describes resource identity, tenant/owner and version from a trusted catalog.
 
-`ResourceGrant` binds the principal, tenant, resource, operation, current version, expiration and any allowed destinations. `HostAuthority` stores the authenticated principal, tenant, task, allowed tool list, grants and allowed destinations. `ResourceCatalog` provides lookup and a locked `run_if_current` check for the local synthetic host.
+`ResourceGrant` binds the principal, tenant, resource, operation, current version, expiration and any allowed destinations. `HostAuthority` stores the authenticated principal, tenant, task, allowed tool list, grants and allowed destinations. `ResourceCatalog` keys records by tenant and ID and provides a locked `run_if_current` check for the local synthetic host. Trusted callers pass the tenant to `resolve(id, tenant)`; a legacy unscoped lookup returns `None` when an ID occurs in multiple tenants.
 
 This arrangement gives the gateway all the necessary questions to ask, independently of the text classifier:
 
@@ -599,7 +599,7 @@ Lifespan can attempt actual local readiness inference and closes a guard-owned c
 
 ### 11.4 API authentication is not resource identity
 
-`KJNLAE_API_KEY` is one optional deployment bearer credential. It does not identify a real employee or issue a patient-document grant. `Settings.authority_v2()` loads carefully bounded deployment-owned authority data separately, and default permission catalogs grant no arbitrary tools. A production deployment additionally needs TLS, real identity mapping, domain-specific authorization and release enforcement.
+`KJNLAE_API_KEY` is an optional deployment bearer credential; `KJNLAE_API_KEYS_JSON` can hold additional static keys during rotation. All keys share one service identity. They do not identify a real employee or issue a patient-document grant. `Settings.authority_v2()` loads carefully bounded deployment-owned authority data separately, and default permission catalogs grant no arbitrary tools. A production deployment additionally needs TLS, real identity mapping, domain-specific authorization and release enforcement.
 ## 12. One-page React dashboard: what the user actually sees
 
 The React UI is now **one scanner screen**, not a collection of separate history, lab and evaluation pages. `frontend/src/main.tsx` mounts `App.tsx`. The browser runs no PyTorch or DistilBERT: it calls `GET /v2/system/capabilities` and `POST /v2/scan` over HTTP.

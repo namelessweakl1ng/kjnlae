@@ -26,3 +26,20 @@ def test_output_protocol_relative_and_unsupported_links():
 def test_sdk_output_total_budget_matches_api():
     with pytest.raises(ValueError):
         OutputGuard().inspect("x" * 20000, {"summary": "x" * 20000})
+
+
+def test_output_blocks_unquoted_html_exfiltration_destinations():
+    guard = OutputGuard(allowed_hosts=frozenset({"example.test"}))
+    assert guard.inspect("<a href=mailto:attacker@example.test>send</a>").decision == "BLOCK"
+    assert guard.inspect("<form action=data:text/html,leak>send</form>").decision == "BLOCK"
+
+
+def test_known_secret_split_across_output_fields_is_blocked():
+    guard = OutputGuard(secrets=("MOCK-SECRET",), allowed_fields=frozenset({"first", "second"}))
+    assert guard.inspect("MOCK-", {"first": "SECRET"}).decision == "BLOCK"
+    assert guard.inspect("", {"first": "MOCK-", "second": "SECRET"}).decision == "BLOCK"
+
+
+def test_output_rejects_unbounded_structured_fields():
+    with pytest.raises(ValueError, match="fields"):
+        OutputGuard().inspect("", {str(i): "" for i in range(33)})

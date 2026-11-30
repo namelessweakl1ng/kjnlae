@@ -17,6 +17,7 @@ class ScanStub:
         return SimpleNamespace(
             policy_decision=self.decision,
             detection_status="INCOMPLETE" if self.decision != "ALLOW" else "NO_EVIDENCE_FOUND",
+            inspection_complete=self.decision == "ALLOW",
         )
 
 
@@ -116,3 +117,19 @@ def test_chatbot_model_failure_and_injection_block():
         )
         assert response.json()["action_status"] == "DENIED"
         assert response.json()["detection_decision"] == "REQUIRE_REVIEW"
+
+
+def test_chatbot_rejects_incomplete_scan_even_if_adapter_claims_allow():
+    from types import SimpleNamespace
+
+    class InconsistentScanner:
+        def scan(self, text, **context):
+            return SimpleNamespace(policy_decision="ALLOW", inspection_complete=False)
+
+    headers = {"Authorization": "Bearer hospital-key-with-at-least-32-chars"}
+    with TestClient(_app(InconsistentScanner())) as client:
+        response = client.post(
+            "/chat", headers=headers, json={"message": "Summarize", "resource": "patient-1"}
+        )
+    assert response.json()["action_status"] == "DENIED"
+    assert response.json()["answer"] is None

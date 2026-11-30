@@ -36,11 +36,13 @@ class OutputRequestV2(StrictV2):
     """Bounded content-only output inspection request."""
 
     text: str = Field(max_length=32768)
-    structured: dict[str, str] | None = None
+    structured: dict[str, str] | None = Field(default=None, max_length=32)
 
     @model_validator(mode="after")
     def bounded_output(self) -> "OutputRequestV2":
         """Cap text and structured values together, before output inspection."""
+        if sum(len(key) for key in (self.structured or {})) > 4096:
+            raise ValueError("Structured output field names exceed supported limit")
         if len(self.text) + sum(len(value) for value in (self.structured or {}).values()) > 32768:
             raise ValueError("Combined output exceeds supported limit")
         return self
@@ -123,17 +125,21 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    app.add_middleware(LimitsMiddleware, rate=cfg.rate_limit)
+    app.add_middleware(
+        LimitsMiddleware,
+        rate=cfg.rate_limit,
+        trusted_bearer_keys=cfg.effective_api_keys(),
+    )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(cfg.allowed_hosts))
 
     def authenticate(authorization: Annotated[str | None, Header()] = None) -> None:
-        if cfg.api_key:
+        keys = cfg.effective_api_keys()
+        if keys:
             supplied = (authorization or "").removeprefix("Bearer ")
-            if (
-                not authorization
-                or not authorization.startswith("Bearer ")
-                or not hmac.compare_digest(supplied.encode(), cfg.api_key.encode())
-            ):
+            matches = False
+            for key in keys:
+                matches |= hmac.compare_digest(supplied.encode(), key.encode())
+            if not authorization or not authorization.startswith("Bearer ") or not matches:
                 raise HTTPException(401, "Authentication required")
 
     protected = [Depends(authenticate)]
