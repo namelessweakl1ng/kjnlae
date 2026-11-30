@@ -83,6 +83,8 @@ class ResourceCatalog:
 
     def __init__(self, records: tuple[ResourceRecord, ...] = ()) -> None:
         self._records = {(record.tenant, record.id): record for record in records}
+        if len(self._records) != len(records):
+            raise ValueError("Duplicate resource within tenant")
         self._lock = threading.RLock()
 
     @classmethod

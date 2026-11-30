@@ -127,3 +127,13 @@ def test_duplicate_resource_ids_are_isolated_by_tenant() -> None:
     )
     action = ProposedAction(tool="read_document", tenant="hospital-a", resource="shared")
     assert ActionGateway().authorize_v2(action, authority, catalog).decision == "ALLOW"
+
+
+def test_duplicate_records_within_tenant_are_rejected() -> None:
+    with pytest.raises(ValueError, match="Duplicate resource"):
+        ResourceCatalog(
+            (
+                ResourceRecord("shared", "hospital-a", "alice", 1),
+                ResourceRecord("shared", "hospital-a", "bob", 2),
+            )
+        )
