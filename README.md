@@ -102,6 +102,8 @@ The `__main__` guard is required for this script because inference starts a boun
 
 These names are importable from `kjnlae`. Request/result schemas live in `kjnlae.schemas_v2`; `TrustedSecurityContext` lives in `kjnlae.context`. Valid scan sources are `user`, `retrieved_document`, `webpage`, `email`, `attachment`, `tool_response`, and `agent`. Text is limited to 32,768 Unicode codepoints. See the [API contract](docs/api.md), [security policies](docs/security-policies.md), and [codebase guide](CODEBASE.md) for the complete interfaces.
 
+The in-memory and optional SQLite resource catalogs use `(tenant, resource ID)` as identity. Trusted security calls resolve records with both values; an unscoped lookup returns no record when an ID is shared by tenants. The optional SQLite store is a local reference, not a distributed approval service. See [security policies](docs/security-policies.md) for integration and migration details.
+
 For example, a scanner result must **not** grant a tool call. Trusted host code can authorize a synthetic read separately:
 
 ```python
