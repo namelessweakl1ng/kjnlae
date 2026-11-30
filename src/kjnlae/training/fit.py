@@ -28,19 +28,31 @@ class FitConfig:
     max_tokens: int = 128
     batch_size: int = 2
     learning_rate: float = 2e-5
+    gradient_accumulation: int = 1
+    weight_decay: float = 0.01
     patience: int = 2
     deadline_s: int = 300
 
     def __post_init__(self) -> None:
         if (
             not 1 <= self.epochs <= 4
-            or self.max_tokens != 128
+            or not 64 <= self.max_tokens <= 512
+            or self.max_tokens % 32 != 0
             or self.batch_size != 2
             or not 0 < self.learning_rate <= 1e-4
+            or not 1 <= self.gradient_accumulation <= 8
+            or not 0 <= self.weight_decay <= 0.1
             or not 1 <= self.patience <= 3
             or not 1 <= self.deadline_s <= 600
         ):
-            raise ValueError("Fit configuration exceeds measured CPU limits")
+            raise ValueError("Fit configuration exceeds bounded CPU limits")
+
+
+def optimizer_steps(row_count: int, batch_size: int, accumulation: int, epochs: int) -> int:
+    """Count parameter updates, including a final partial accumulation group."""
+    if min(row_count, batch_size, accumulation, epochs) < 1:
+        raise ValueError("Training step dimensions must be positive")
+    return math.ceil(math.ceil(row_count / batch_size) / accumulation) * epochs
 
 
 def class_weights(labels: list[int]) -> tuple[float, float]:
@@ -114,9 +126,12 @@ def _worker(
         before_hash = _digest(initial_dir / "model.safetensors")
         weights = class_weights([r["label"] for r in train])
         criterion = torch.nn.CrossEntropyLoss(weight=torch.tensor(weights))
-        optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.learning_rate)
-        steps_per_epoch = math.ceil(len(train) / cfg.batch_size)
-        total_steps = steps_per_epoch * cfg.epochs
+        optimizer = torch.optim.AdamW(
+            model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+        )
+        total_steps = optimizer_steps(
+            len(train), cfg.batch_size, cfg.gradient_accumulation, cfg.epochs
+        )
         warmup = max(1, total_steps // 10)
 
         def lr_factor(step: int) -> float:
@@ -136,30 +151,36 @@ def _worker(
             model.train()
             order = torch.randperm(len(train), generator=generator).tolist()
             train_losses: list[float] = []
-            for start in range(0, len(order), cfg.batch_size):
-                batch_rows = [train[i] for i in order[start : start + cfg.batch_size]]
-                texts = [f"Source: {r['source']}\nContent:\n{r['text']}" for r in batch_rows]
-                batch = tokenizer(
-                    texts,
-                    max_length=cfg.max_tokens,
-                    truncation=True,
-                    padding=True,
-                    return_tensors="pt",
-                )
-                labels = torch.tensor([r["label"] for r in batch_rows], dtype=torch.long)
+            microbatches = [
+                order[start : start + cfg.batch_size]
+                for start in range(0, len(order), cfg.batch_size)
+            ]
+            for group_start in range(0, len(microbatches), cfg.gradient_accumulation):
+                group = microbatches[group_start : group_start + cfg.gradient_accumulation]
                 optimizer.zero_grad(set_to_none=True)
-                logits = model(**batch).logits
-                loss = criterion(logits, labels)
-                if not torch.isfinite(loss):
-                    raise ValueError("Non-finite training loss")
-                loss.backward()
+                for indices in group:
+                    batch_rows = [train[i] for i in indices]
+                    texts = [f"Source: {r['source']}\nContent:\n{r['text']}" for r in batch_rows]
+                    batch = tokenizer(
+                        texts,
+                        max_length=cfg.max_tokens,
+                        truncation=True,
+                        padding=True,
+                        return_tensors="pt",
+                    )
+                    labels = torch.tensor([r["label"] for r in batch_rows], dtype=torch.long)
+                    logits = model(**batch).logits
+                    loss = criterion(logits, labels)
+                    if not torch.isfinite(loss):
+                        raise ValueError("Non-finite training loss")
+                    (loss / len(group)).backward()
+                    train_losses.append(float(loss.detach()))
                 grad = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 if not torch.isfinite(grad):
                     raise ValueError("Non-finite training gradient")
                 optimizer.step()
                 scheduler.step()
                 steps += 1
-                train_losses.append(float(loss.detach()))
                 if time.monotonic() - started > cfg.deadline_s - 30:
                     raise TimeoutError("Insufficient checkpoint time remaining")
             model.eval()

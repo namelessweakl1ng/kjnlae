@@ -61,7 +61,7 @@ cat var/models/probe-v2/probe-report.json
 
 If resources or session time are insufficient, stop. Do not silently reduce training or substitute a mock. The measured reference is [v0.2 feasibility](reports/v0.2-feasibility.md).
 
-5. Fine-tune and evaluate only after a complete feasible probe. The fit process is bounded, uses batch 2, 128 tokens, AdamW at 2e-5, seed 42 and two epochs. It chooses the best checkpoint using VALIDATION only. Calibration chooses the threshold; the held-out test is evaluated afterward and compared with the seeded untrained-head control.
+5. Fine-tune and evaluate only after a complete feasible probe. The default fit uses batch 2, 128 tokens, AdamW at 2e-5, weight decay 0.01, one microbatch per update, seed 42 and two epochs. It chooses the best checkpoint using VALIDATION only. Calibration chooses the threshold; the held-out test is evaluated afterward and compared with the seeded untrained-head control.
 
 ```bash
 HF_HUB_OFFLINE=1 python -m kjnlae.maintainer_cli train fit --base var/models/base-distilbert \
@@ -74,6 +74,8 @@ HF_HUB_OFFLINE=1 python -m kjnlae.maintainer_cli train evaluate --fit var/models
 ```
 
 If `fit-report.json` says `INCOMPLETE`, its output is not promoted. A slower CPU may hit the 300-second default deadline; use a documented and measured increase up to the code's 600-second cap, or train later on a separately approved environment. Check free disk before retraining because each run stores checkpoints and an initial control. No GPU is needed for this release.
+
+Experimental fit controls are `--max-tokens` (64–512 in increments of 32), `--learning-rate`, `--gradient-accumulation` (1–8), and `--weight-decay` (0–0.1). Accumulation makes one optimizer update per group of microbatches, including the final partial group; the scheduler counts updates rather than microbatches. The 128-token default is the measured historical configuration. Longer sequences and accumulated runs have not yet been benchmarked or evaluated and must not replace published weights without the full evaluation gate.
 
 6. Compute the new manifest hash and verify the newly produced model. The hash below belongs only to the executed cloud run; a new run can differ. Back up the entire `best` directory, not just the weights.
 
