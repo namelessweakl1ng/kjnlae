@@ -58,11 +58,23 @@ class SQLiteResourceCatalog(ResourceCatalog):
         with _transaction(path) as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS resources ("
-                "id TEXT PRIMARY KEY, tenant TEXT NOT NULL, owner TEXT NOT NULL, "
-                "version INTEGER NOT NULL, sensitive INTEGER NOT NULL, department TEXT NOT NULL)"
+                "id TEXT NOT NULL, tenant TEXT NOT NULL, owner TEXT NOT NULL, "
+                "version INTEGER NOT NULL, sensitive INTEGER NOT NULL, department TEXT NOT NULL, "
+                "PRIMARY KEY (tenant, id))"
             )
+            # Upgrade the first local reference-store schema in place.
+            keys = [row[1] for row in connection.execute("PRAGMA table_info(resources)") if row[5]]
+            if keys == ["id"]:
+                connection.execute(
+                    "CREATE TABLE resources_v2 (id TEXT NOT NULL, tenant TEXT NOT NULL, "
+                    "owner TEXT NOT NULL, version INTEGER NOT NULL, sensitive INTEGER NOT NULL, "
+                    "department TEXT NOT NULL, PRIMARY KEY (tenant, id))"
+                )
+                connection.execute("INSERT INTO resources_v2 SELECT * FROM resources")
+                connection.execute("DROP TABLE resources")
+                connection.execute("ALTER TABLE resources_v2 RENAME TO resources")
             for record in records:
-                existing = self._resolve_in(connection, record.id)
+                existing = self._resolve_in(connection, record.id, record.tenant)
                 if existing is None:
                     connection.execute(
                         "INSERT INTO resources VALUES (?, ?, ?, ?, ?, ?)",
@@ -79,28 +91,32 @@ class SQLiteResourceCatalog(ResourceCatalog):
                     raise ValueError("Initial resource conflicts with durable state")
 
     @staticmethod
-    def _resolve_in(connection: sqlite3.Connection, resource: str) -> ResourceRecord | None:
-        row = connection.execute(
-            "SELECT id, tenant, owner, version, sensitive, department FROM resources WHERE id=?",
-            (resource,),
-        ).fetchone()
+    def _resolve_in(
+        connection: sqlite3.Connection, resource: str, tenant: str | None = None
+    ) -> ResourceRecord | None:
+        query = "SELECT id, tenant, owner, version, sensitive, department FROM resources WHERE id=?"
+        if tenant is not None:
+            row = connection.execute(query + " AND tenant=?", (resource, tenant)).fetchone()
+        else:
+            rows = connection.execute(query + " LIMIT 2", (resource,)).fetchall()
+            row = rows[0] if len(rows) == 1 else None
         return _record(row)
 
-    def resolve(self, resource: str) -> ResourceRecord | None:
+    def resolve(self, resource: str, tenant: str | None = None) -> ResourceRecord | None:
         connection = sqlite3.connect(self.path, timeout=5)
         try:
-            return self._resolve_in(connection, resource)
+            return self._resolve_in(connection, resource, tenant)
         finally:
             connection.close()
 
     def replace(self, record: ResourceRecord) -> None:
         with _transaction(self.path) as connection:
-            old = self._resolve_in(connection, record.id)
+            old = self._resolve_in(connection, record.id, record.tenant)
             if old is not None and record.version <= old.version:
                 raise ValueError("Resource version must advance")
             connection.execute(
                 "INSERT INTO resources VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET tenant=excluded.tenant, owner=excluded.owner, "
+                "ON CONFLICT(tenant, id) DO UPDATE SET owner=excluded.owner, "
                 "version=excluded.version, sensitive=excluded.sensitive, "
                 "department=excluded.department",
                 (
@@ -117,7 +133,7 @@ class SQLiteResourceCatalog(ResourceCatalog):
         self, expected: ResourceRecord, callback: Callable[[], T]
     ) -> tuple[bool, T | None]:
         with _transaction(self.path) as connection:
-            if self._resolve_in(connection, expected.id) != expected:
+            if self._resolve_in(connection, expected.id, expected.tenant) != expected:
                 return False, None
             return True, callback()
 

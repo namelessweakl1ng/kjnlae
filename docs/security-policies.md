@@ -8,6 +8,8 @@ For a local durable reference store, construct `ResourceCatalog.sqlite("/private
 
 For a single service identity, `KJNLAE_AUTHORITY_V2_FILE` may point to a bounded trusted JSON file. Production requires mode 0600. File grants are bound to the file's declared task by default; an explicit grant task must match it. A zero-privilege example:
 
+Resource catalogs key records by `(tenant, id)` so tenants may use the same resource ID. Security checks pass the trusted tenant to `resolve(id, tenant)`. The legacy `resolve(id)` form returns a record only if that ID is unique across all tenants; an ambiguous lookup returns `None`. Existing SQLite reference databases with the former single-ID key are upgraded transactionally when opened.
+
 ```json
 {"principal":"service","tenant":"local","task":"analysis","allowed_tools":[],"grants":[],"destinations":[],"resources":[]}
 ```

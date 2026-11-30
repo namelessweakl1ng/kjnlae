@@ -48,7 +48,7 @@ class ActionGateway:
         decision = self.authorize_v2(action, authority, catalog)
         if decision.decision != "REQUIRE_REVIEW":
             raise ValueError("Action is not eligible for human approval")
-        record = catalog.resolve(action.resource)
+        record = catalog.resolve(action.resource, authority.tenant)
         assert record is not None
         if self._durable_approvals is not None:
             token = secrets.token_urlsafe(32)
@@ -108,7 +108,7 @@ class ActionGateway:
         spec = self.tool_registry.resolve(action.tool)
         if spec is None or action.tool not in authority.allowed_tools:
             return deny("Tool is not registered for this principal")
-        record = catalog.resolve(action.resource)
+        record = catalog.resolve(action.resource, authority.tenant)
         if record is None or record.tenant != authority.tenant:
             return deny("Resource or tenant denied")
         if not any(

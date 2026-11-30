@@ -103,7 +103,7 @@ def create_chatbot_app(
     @app.post("/chat", response_model=ChatResult)
     def chat(request: ChatRequest, authorization: str | None = Header(default=None)) -> ChatResult:
         authority = resolve(authorization)
-        record = catalog.resolve(request.resource)
+        record = catalog.resolve(request.resource, authority.tenant)
         action = ProposedAction(
             tool="read_document", tenant=authority.tenant, resource=request.resource
         )

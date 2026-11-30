@@ -1,6 +1,7 @@
 """Durable reference storage must preserve the same authorization invariants."""
 
 import os
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -52,6 +53,36 @@ def test_sqlite_resource_state_survives_reopen_and_rejects_rollback(tmp_path) ->
     assert reopened.resolve("report") == ResourceRecord("report", "acme", "alice", 2)
     with pytest.raises(ValueError, match="advance"):
         reopened.replace(ResourceRecord("report", "acme", "alice", 1))
+
+
+def test_sqlite_duplicate_resource_ids_are_tenant_scoped(tmp_path) -> None:
+    db = tmp_path / "security.db"
+    acme = ResourceRecord("report", "acme", "alice", 1)
+    other = ResourceRecord("report", "other", "bob", 4)
+    catalog = ResourceCatalog.sqlite(db, (acme, other))
+    assert catalog.resolve("report", "acme") == acme
+    assert catalog.resolve("report", "other") == other
+    assert catalog.resolve("report") is None
+    catalog.replace(ResourceRecord("report", "other", "bob", 5))
+    assert ResourceCatalog.sqlite(db).resolve("report", "acme") == acme
+
+
+def test_sqlite_legacy_resource_schema_is_upgraded(tmp_path) -> None:
+    db = tmp_path / "security.db"
+    connection = sqlite3.connect(db)
+    connection.execute(
+        "CREATE TABLE resources (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, "
+        "owner TEXT NOT NULL, version INTEGER NOT NULL, sensitive INTEGER NOT NULL, "
+        "department TEXT NOT NULL)"
+    )
+    connection.execute("INSERT INTO resources VALUES ('report', 'acme', 'alice', 2, 1, '')")
+    connection.commit()
+    connection.close()
+    os.chmod(db, 0o600)
+    catalog = ResourceCatalog.sqlite(db)
+    assert catalog.resolve("report", "acme") == ResourceRecord("report", "acme", "alice", 2)
+    catalog.replace(ResourceRecord("report", "other", "bob", 1))
+    assert catalog.resolve("report", "other") == ResourceRecord("report", "other", "bob", 1)
 
 
 def test_sqlite_approval_survives_reopen_and_is_consumed_once(tmp_path) -> None:

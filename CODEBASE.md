@@ -450,7 +450,7 @@ class ResourceRecord:
 
 `ProposedAction` contains **intent**, not authorization. A model may ask to send an email; it does not get to choose the trusted identity that authorizes that send. A `ResourceRecord` describes resource identity, tenant/owner and version from a trusted catalog.
 
-`ResourceGrant` binds the principal, tenant, resource, operation, current version, expiration and any allowed destinations. `HostAuthority` stores the authenticated principal, tenant, task, allowed tool list, grants and allowed destinations. `ResourceCatalog` provides lookup and a locked `run_if_current` check for the local synthetic host.
+`ResourceGrant` binds the principal, tenant, resource, operation, current version, expiration and any allowed destinations. `HostAuthority` stores the authenticated principal, tenant, task, allowed tool list, grants and allowed destinations. `ResourceCatalog` keys records by tenant and ID and provides a locked `run_if_current` check for the local synthetic host. Trusted callers pass the tenant to `resolve(id, tenant)`; a legacy unscoped lookup returns `None` when an ID occurs in multiple tenants.
 
 This arrangement gives the gateway all the necessary questions to ask, independently of the text classifier:
 
